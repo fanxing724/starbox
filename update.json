@@ -1,9 +1,9 @@
 {
-  "versionCode": 54,
-  "versionName": "0.9.44",
-  "notes": "1) 修复迅雷分享解析：改用桌面请求头取页面并伪装浏览器环境，安卓端终于能拿到网页校验令牌；\n2) 迅雷分享下载改为登录 + 自动转存到「starbox临时转存」再取直链，游客会给出登录引导；\n3) 新增应用内自动更新：启动时从 GitHub 读取版本，可直接下载安装包并校验 SHA-256。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.44.apk",
-  "mirror": "https://gofile.io/d/pKHKjNNJ",
-  "size": 8453858,
-  "sha256": "1af6035aed64bcc51510ab55826bea748c7ec6df3858a94f2a64e2922b1692f0"
+  "versionCode": 55,
+  "versionName": "0.9.45",
+  "notes": "1) 下载引擎：CDN 节点返回 503/5xx 时自动避让并轮转换线，不再让分片卡死在坏节点上（换线次数有上限，避免死循环）；\n2) 迅雷令牌：页面里残留的过期令牌不再被当成有效，会自动重载页面重新签名；\n3) 分片日志降噪，16 片以上不再逐片刷屏；\n4) 新增应用内自动更新（设置 → 关于 → 检查更新）。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.45.apk",
+  "mirror": "https://gofile.io/d/Nwr3TCBt",
+  "size": 8454430,
+  "sha256": "136126bcea75e3c789bde66efefcc4d4f8bd00e88f0ca1fead8e4f9f902e02e9"
 }

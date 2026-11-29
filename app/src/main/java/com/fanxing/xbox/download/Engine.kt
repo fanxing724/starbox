@@ -32,7 +32,9 @@ class Chunk(
     val end: Long,
     @Volatile var done: Long = 0,
     /** 当前用第几条源；4xx 被拒时顺延到下一条（主链/镜像/备用线路） */
-    @Volatile var srcIdx: Int = 0
+    @Volatile var srcIdx: Int = 0,
+    /** 已换过几次线路；必须有上限，否则所有节点都坏时会无限换下去 */
+    @Volatile var switches: Int = 0
 ) {
     val length: Long get() = end - start + 1
     val finished: Boolean get() = done >= length
@@ -46,6 +48,8 @@ class Task(
     var savePath: String,
     /** 非空表示落盘到 MediaStore（系统 Download），savePath 此时仅作展示 */
     var uri: String? = null,
+    /** 线路 -> 失败次数；用于避开返回 5xx 的坏节点（迅雷镜像常见） */
+    val badSources: MutableMap<String, Int> = java.util.concurrent.ConcurrentHashMap(),
     var displayPath: String = savePath,
     var size: Long = 0,
     var state: State = State.QUEUED,
@@ -411,9 +415,34 @@ object Engine {
         return n.coerceIn(1, MAX_TOTAL_CONNS)
     }
 
-    /** 有镜像就把连接摊到多个节点上 */
-    private fun sourceFor(t: Task, c: Chunk): String =
-        t.sources[c.srcIdx % t.sources.size]
+    /**
+     * 给分片挑线路。
+     *
+     * ★ 迅雷这类 CDN 的镜像节点不是等价副本：部分节点返回 503，
+     *   而分片原先固定按 c.srcIdx 取源，等于「被分到坏节点就永远出不来」。
+     *   这里改成轮转 + 带历史黑名单：某节点连续失败后，新分片优先避开它。
+     */
+    private fun sourceFor(t: Task, c: Chunk): String {
+        val n = t.sources.size
+        if (n <= 1) return t.sources[0]
+        val bad = t.badSources
+        val start = (c.index + c.switches) % n
+        for (k in 0 until n) {
+            val i = (start + k) % n
+            val src = t.sources[i]
+            if ((bad[src] ?: 0) < 2) {
+                c.srcIdx = i
+                return src
+            }
+        }
+        // 全被拉黑：清空重来，总比一直撞同一个死节点强
+        bad.clear()
+        c.srcIdx = start
+        return t.sources[start]
+    }
+
+    /** 单个分片最多换几次线路：够遍历两轮所有节点，又不会死循环 */
+    private fun switchLimit(t: Task): Int = minOf(t.sources.size * 2, 24)
 
     private fun probeSize(t: Task): Long {
         val req = Request.Builder().url(t.sources[0])
@@ -469,10 +498,23 @@ object Engine {
                         // 4xx 多为「这条链被拒/已失效」。若还有别的源（备用线路），
                         // 先换一条重试，而不是拿死链重复撞。（判断放在 lambda 外，
                         // 否则 continue 在 inline lambda 里属于实验特性）
-                        if (r.code in 401..499 && c.srcIdx + 1 < t.sources.size) {
-                            c.srcIdx++
+                        // 5xx（503/502）同样是节点问题，别在同一节点上耗重试次数
+                        if (r.code >= 500) {
+                            val cur = t.sources[c.srcIdx % t.sources.size]
+                            t.badSources[cur] = (t.badSources[cur] ?: 0) + 1
+                            if (t.sources.size > 1 && c.switches < switchLimit(t)) {
+                                c.switches++
+                                com.fanxing.xbox.store.AppLog.i(
+                                    "DL", "片${c.index} HTTP ${r.code}，换用下一条线路（第 ${c.switches} 次）"
+                                )
+                                switched = true
+                                return@use
+                            }
+                        }
+                        if (r.code in 401..499 && t.sources.size > 1 && c.switches < switchLimit(t)) {
+                            c.switches++
                             com.fanxing.xbox.store.AppLog.i(
-                                "DL", "片${c.index} HTTP ${r.code}，切换到第 ${c.srcIdx + 1}/${t.sources.size} 条源"
+                                "DL", "片${c.index} HTTP ${r.code}，切换线路（第 ${c.switches} 次）"
                             )
                             switched = true
                             return@use   // 不在 inline lambda 里 continue（属实验特性），改由外层处理
@@ -510,7 +552,7 @@ object Engine {
                         ChunkMath.checkRange(r.header("Content-Range"), from, c.end, t.size)
                             ?.let { throw DriveErr("分片 ${c.index} $it") }
                     }
-                    if (attempt == 0 && c.done == 0L) {
+                    if (attempt == 0 && c.done == 0L && t.chunks.size <= 24) {
                         com.fanxing.xbox.store.AppLog.d(
                             "DL", "片${c.index} HTTP ${r.code} CR=${r.header("Content-Range") ?: "无"} CL=${r.header("Content-Length") ?: "无"}"
                         )

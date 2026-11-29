@@ -31,6 +31,10 @@ object UpdateUi {
     fun check(a: FragmentActivity, silent: Boolean = false) {
         a.lifecycleScope.launch {
             val info = UpdateChecker.fetch()
+            if (info == null) {
+                if (!silent) toast(a, "检查更新失败，请检查网络后重试")
+                return@launch
+            }
             if (!UpdateChecker.newer(info)) {
                 if (!silent) toast(a, "已是最新版本 v${BuildConfig.VERSION_NAME}")
                 return@launch

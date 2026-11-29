@@ -47,6 +47,7 @@ object XlToken {
     @Volatile private var web: WebView? = null
     @Volatile private var parent: ViewGroup? = null
     @Volatile private var loading = false
+    @Volatile private var staleReloaded = false
     @Volatile private var errCount = 0
 
     /** 挂到主界面布局里；重复调用无副作用 */
@@ -173,6 +174,7 @@ object XlToken {
                 runCatching {
                     loading = true
                     errCount = 0
+                    staleReloaded = false
                     w.loadUrl(PAGE)
                 }.isSuccess
                 readFromPage(w, timeoutMs)
@@ -279,6 +281,15 @@ object XlToken {
         val dev = j.optString("d")
         val exp = j.optLong("e")
         if (tk.isBlank() || dev.isBlank()) return
+        // 页面会把上一次的令牌留在 localStorage，读到过期的必须重载页面重签
+        if (exp <= System.currentTimeMillis() + 20_000) {
+            if (!staleReloaded) {
+                staleReloaded = true
+                AppLog.i("Xunlei", "页面里是过期令牌，重载重签")
+                runCatching { web?.loadUrl(PAGE) }
+            }
+            return
+        }
         val cookie = runCatching { CookieManager.getInstance().getCookie(PAGE) ?: "" }
             .getOrDefault("")
         val key = j.optString("k")

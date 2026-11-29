@@ -21,8 +21,8 @@ android {
         applicationId = "com.fanxing.xbox"
         minSdk = 24
         targetSdk = 34
-        versionCode = 54
-        versionName = "0.9.44"
+        versionCode = 55
+        versionName = "0.9.45"
     }
 
     signingConfigs {
