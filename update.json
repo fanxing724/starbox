@@ -1,9 +1,9 @@
 {
-  "versionCode": 55,
-  "versionName": "0.9.45",
-  "notes": "1) 下载引擎：CDN 节点返回 503/5xx 时自动避让并轮转换线，不再让分片卡死在坏节点上（换线次数有上限，避免死循环）；\n2) 迅雷令牌：页面里残留的过期令牌不再被当成有效，会自动重载页面重新签名；\n3) 分片日志降噪，16 片以上不再逐片刷屏；\n4) 新增应用内自动更新（设置 → 关于 → 检查更新）。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.45.apk",
-  "mirror": "https://gofile.io/d/Nwr3TCBt",
-  "size": 8454430,
-  "sha256": "136126bcea75e3c789bde66efefcc4d4f8bd00e88f0ca1fead8e4f9f902e02e9"
+  "versionCode": 56,
+  "versionName": "0.9.46",
+  "notes": "1) 下载前先解析镜像节点，剔除被停用（解析到 127.0.0.2）和解析不出来的死节点，不再浪费重试；\n2) 节点返回 404/403 视为该节点没有此文件，永久避开并换线；\n3) 承接 0.9.45 的 5xx 避让与线路轮转，迅雷这类多节点网盘下载更稳。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.46.apk",
+  "mirror": "https://gofile.io/d/Lo7KwkQj",
+  "size": 8456422,
+  "sha256": "39e97fae51f2fe2c163925fb2f67d6155b69808cba863c447d7fde3e05cb0fb6"
 }

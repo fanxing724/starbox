@@ -14,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,7 +45,7 @@ class Chunk(
 class Task(
     val id: String,
     var name: String,
-    val sources: List<String>,
+    var sources: List<String>,
     val headers: Map<String, String>,
     var savePath: String,
     /** 非空表示落盘到 MediaStore（系统 Download），savePath 此时仅作展示 */
@@ -254,6 +256,10 @@ object Engine {
     // ---------------- 核心 ----------------
 
     private suspend fun run(t: Task) {
+        // 0) 先剔掉「解析到回环地址 / 根本解析不出来」的镜像节点。
+        //    迅雷会把停用的 CDN 节点直接指到 127.0.0.2（阿里 DNS 也一样），
+        //    这种节点连 TCP 都建不起来，留着只会白白消耗重试次数。
+        t.sources = usableSources(t.sources)
         if (t.uri == null) File(t.savePath).parentFile?.mkdirs()
         metaFile(t).parentFile?.mkdirs()
 
@@ -441,6 +447,33 @@ object Engine {
         return t.sources[start]
     }
 
+    private val hostOk = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    private fun hostUsable(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return true
+        return hostOk.getOrPut(host) {
+            runCatching {
+                java.net.InetAddress.getAllByName(host).any {
+                    !it.isLoopbackAddress && !it.isAnyLocalAddress
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    private suspend fun usableSources(list: List<String>): List<String> {
+        if (list.size <= 1) return list
+        val flags = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            list.map { async { hostUsable(it) } }.awaitAll()
+        }
+        val ok = list.filterIndexed { i, _ -> flags[i] }
+        if (ok.size != list.size) {
+            com.fanxing.xbox.store.AppLog.i(
+                "DL", "剔除不可用节点 ${list.size - ok.size} 个，剩 ${ok.size} 条线路"
+            )
+        }
+        return if (ok.isEmpty()) list else ok
+    }
+
     /** 单个分片最多换几次线路：够遍历两轮所有节点，又不会死循环 */
     private fun switchLimit(t: Task): Int = minOf(t.sources.size * 2, 24)
 
@@ -510,6 +543,11 @@ object Engine {
                                 switched = true
                                 return@use
                             }
+                        }
+                        if (r.code == 404 || r.code == 403) {
+                            // 该节点没有这个文件 / 拒绝服务：换节点才有意义，直接永久避开
+                            val cur = t.sources[c.srcIdx % t.sources.size]
+                            t.badSources[cur] = 99
                         }
                         if (r.code in 401..499 && t.sources.size > 1 && c.switches < switchLimit(t)) {
                             c.switches++
