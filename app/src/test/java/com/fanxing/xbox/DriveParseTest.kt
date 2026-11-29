@@ -121,7 +121,7 @@ class DriveParseTest {
     @Test
     fun transferCapableDrives() {
         val t = Registry.all.filter { it.supportsTransfer }.map { it.id }.toSet()
-        assertEquals(setOf("uc", "quark"), t)
+        assertEquals(setOf("uc", "quark", "xunlei"), t)
     }
 
     @Test

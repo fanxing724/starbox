@@ -152,7 +152,15 @@ class XunleiDrive : Drive {
      *     否则服务端报 client_id not match（400 -> 200 已实测）；
      *  3) token 只有约 5 分钟有效期，失效后重新取一次即可。
      */
-    private fun panGet(url: String, action: String): JSONObject {
+    private fun panGet(url: String): JSONObject = panExecute(url, null)
+
+    private fun panPost(url: String, body: JSONObject): JSONObject =
+        panExecute(url, body.toString())
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun panGet(url: String, action: String): JSONObject = panExecute(url, null)
+
+    private fun panExecute(url: String, postBody: String?): JSONObject {
         var cred = WebCredStore.cached()
             ?: kotlinx.coroutines.runBlocking { WebCredStore.obtain(12_000) }
             ?: throw DriveError("迅雷：网页校验令牌获取失败，请重试")
@@ -172,6 +180,7 @@ class XunleiDrive : Drive {
             if (cred.cookie.isNotBlank()) b.header("Cookie", cred.cookie)
             // 游客：绝不写空 Authorization
             if (accessToken.isNotBlank()) b.header("Authorization", "Bearer $accessToken")
+            if (postBody != null) b.post(Http.json(postBody))
 
             Http.api.newCall(b.build()).execute().use { r ->
                 val txt = r.body?.string() ?: throw DriveError("迅雷：空响应")
@@ -183,7 +192,7 @@ class XunleiDrive : Drive {
                     return j.optJSONObject("data") ?: j
                 }
                 if ((err == "captcha_invalid" || err == "captcha_token_invalid") && attempt == 0) {
-                    AppLog.w("Xunlei", "令牌失效（${action}），重新获取")
+                    AppLog.w("Xunlei", "令牌失效，重新获取 ${url.take(80)}")
                     WebCredStore.cache = null
                     captchaCache.clear()
                     cred = kotlinx.coroutines.runBlocking { WebCredStore.obtain(12_000) }
@@ -257,26 +266,86 @@ class XunleiDrive : Drive {
     }
 
     override fun link(share: ShareRef, file: RemoteFile): DirectLink {
-        val action = "GET:/drive/v1/files/${file.id}"
-        val url = "$pan/drive/v1/files/${file.id}?_magic=2021&usage=FETCH" +
-            "&thumbnail_size=SIZE_LARGE&with=audit"
-        val data = panGet(url, action)
-        val link = data.optJSONObject("links")
+        if (accessToken.isBlank()) {
+            throw DriveError("迅雷：分享文件下载需要登录（设置 → 登录迅雷网盘）")
+        }
+        var data = runCatching { fileDetail(file.id) }.getOrElse { e ->
+            // 分享里的文件不在个人网盘，先转存到临时目录再取链
+            val msg = e.message ?: ""
+            if (msg.contains("不存在") || msg.contains("not found", true) || msg.contains("404")) {
+                val moved = transfer(share, listOf(file)).firstOrNull()
+                    ?: throw DriveError("迅雷：转存后仍未找到文件")
+                fileDetail(moved.id)
+            } else throw e
+        }
+        var link = data.optJSONObject("links")
             ?.optJSONObject("application/octet-stream")?.optString("url")
             ?: data.optString("web_content_link")
         if (link.isBlank()) {
-            throw DriveError(
-                "迅雷：该分享文件取不到直链。迅雷对分享文件通常要求先转存到自己网盘，" +
-                    "请在设置里登录迅雷后重试"
-            )
+            throw DriveError("迅雷：该文件没有可用的下载直链（可能被风控或需要会员）")
         }
         val headers = mutableMapOf("User-Agent" to webUa)
-        // 有登录态时直链需要带 Bearer
-        if (accessToken.isNotBlank()) headers["Authorization"] = "Bearer $accessToken"
+        headers["Authorization"] = "Bearer $accessToken"
         return DirectLink(url = link, headers = headers, mirrors = MIRRORS)
     }
 
+    private fun fileDetail(fileId: String): JSONObject {
+        val action = "GET:/drive/v1/files/$fileId"
+        val url = "$pan/drive/v1/files/$fileId?_magic=2021&usage=FETCH" +
+            "&thumbnail_size=SIZE_LARGE&with=audit"
+        return panExecute(url, null)
+    }
+
+    override val supportsTransfer = true
+
+    /** 转存到「starbox临时转存」目录，返回个人网盘里的新文件对象 */
+    override fun transfer(share: ShareRef, files: List<RemoteFile>): List<RemoteFile> {
+        if (accessToken.isBlank()) {
+            throw DriveError("迅雷：转存需要先登录（设置 → 登录迅雷网盘）")
+        }
+        val to = ensureTempDir()
+        val body = JSONObject()
+            .put("share_id", share.key)
+            .put("pass_code_token", share.extra["pass_code_token"] ?: "")
+            .put("parent_id", to)
+            .put("ancestor_ids", JSONArray())
+            .put("file_ids", JSONArray().apply { files.forEach { put(it.id) } })
+            .put("specify_parent_id", true)
+        val data = panPost("$pan/drive/v1/share/restore", body)
+        val trace = data.optJSONObject("params")?.optString("trace_file_ids").orEmpty()
+        val mapped = runCatching { JSONObject(trace) }.getOrNull()
+        return files.map { f ->
+            val nid = mapped?.optString(f.id)?.takeIf { it.isNotBlank() } ?: f.id
+            f.copy(id = nid)
+        }
+    }
+
+    private fun ensureTempDir(): String {
+        val filters = enc("""{"trashed":{"eq":false}}""")
+        val listUrl = "$pan/drive/v1/files?parent_id=&page_token=&limit=100&with_audit=true&filters=$filters"
+        val data = panExecute(listUrl, null)
+        val arr = data.optJSONArray("files")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optString("kind") == "drive#folder" && o.optString("name") == TEMP_DIR) {
+                    return o.optString("id")
+                }
+            }
+        }
+        val created = panPost(
+            "$pan/drive/v1/files",
+            JSONObject().put("kind", "drive#folder").put("name", TEMP_DIR)
+                .put("parent_id", "").put("space", "")
+        )
+        val id = created.optString("id")
+        if (id.isBlank()) throw DriveError("迅雷：创建临时转存目录失败")
+        return id
+    }
+
     companion object {
+        private const val TEMP_DIR = "starbox临时转存"
+
         /** CDN 镜像节点：替换直链 host 即可跨节点并发 */
         val MIRRORS = listOf(
             "vod0780-aliyun04-vip-lixian.xunlei.com",

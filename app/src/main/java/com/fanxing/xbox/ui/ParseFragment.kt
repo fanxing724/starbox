@@ -245,7 +245,12 @@ class ParseFragment : Fragment() {
                     ok++
                 } catch (e: Exception) {
                     com.fanxing.xbox.store.AppLog.err("Link", "${d.id} 「${f.name}」失败", e)
-                    setStatus("「${f.name}」失败：${e.message}")
+                    val msg = e.message ?: ""
+                    setStatus("「${f.name}」失败：$msg")
+                    if (msg.contains("登录") && !loginPrompted) {
+                        loginPrompted = true
+                        promptLogin(d)
+                    }
                 }
             }
             if (ok > 0) {
@@ -254,6 +259,23 @@ class ParseFragment : Fragment() {
                 (activity as? MainActivity)?.goTasks()
             }
         }
+    }
+
+    private var loginPrompted = false
+
+    private fun promptLogin(d: Drive) {
+        if (!isAdded) return
+        com.fanxing.xbox.store.Creds.get(requireContext())
+        AlertDialog.Builder(requireContext())
+            .setTitle("需要登录 ${d.name}")
+            .setMessage("该盘分享文件下载必须有登录态。登录后会自动转存到「starbox临时转存」再取直链。")
+            .setPositiveButton("去登录") { _, _ ->
+                startActivity(
+                    Intent(requireContext(), LoginActivity::class.java).putExtra("drive", d.id)
+                )
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     /** 一键转存下载：先存进自己网盘，再用登录态取直链 */
