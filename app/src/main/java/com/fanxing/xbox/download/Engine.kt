@@ -269,6 +269,10 @@ object Engine {
         //    迅雷会把停用的 CDN 节点直接指到 127.0.0.2（阿里 DNS 也一样），
         //    这种节点连 TCP 都建不起来，留着只会白白消耗重试次数。
         t.sources = usableSources(t.sources)
+        // 0.1) 镜像节点「活着」不等于「有这个文件」：迅雷很多节点会对该文件回 404。
+        //      先用一个 1KB 的 Range 请求逐条验活，只保留真能出数据的线路，
+        //      避免 16 个分片开局就撞在没文件的节点上白白消耗重试。
+        t.sources = verifiedSources(t)
         if (t.uri == null) File(t.savePath).parentFile?.mkdirs()
         metaFile(t).parentFile?.mkdirs()
 
@@ -478,6 +482,38 @@ object Engine {
             )
         }
         return if (ok.isEmpty()) list else ok
+    }
+
+    /** 验活专用客户端：短超时，免得一条死线路拖住整个任务的启动 */
+    private val probeClient by lazy {
+        Http.api.newBuilder()
+            .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun probeMirror(t: Task, url: String): Boolean = runCatching {
+        val b = okhttp3.Request.Builder().url(url).get().header("Range", "bytes=0-1023")
+        t.headers.forEach { (k, v) -> b.header(k, v) }
+        probeClient.newCall(b.build()).execute().use { r ->
+            // 只读响应头就关闭，绝不把 body 拉下来
+            r.code == 206 || r.code == 200
+        }
+    }.getOrDefault(false)
+
+    private suspend fun verifiedSources(t: Task): List<String> {
+        if (t.sources.size <= 1) return t.sources
+        val head = t.sources.first()
+        val rest = t.sources.drop(1)
+        val flags = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rest.map { async { probeMirror(t, it) } }.awaitAll()
+        }
+        val ok = rest.filterIndexed { i, _ -> flags[i] }
+        if (ok.size != rest.size) {
+            com.fanxing.xbox.store.AppLog.i(
+                "DL", "线路验活：${ok.size + 1}/${t.sources.size} 条可用（其余无此文件或不可达）"
+            )
+        }
+        return listOf(head) + ok
     }
 
     /** 单个分片最多换几次线路：够遍历两轮所有节点，又不会死循环 */

@@ -346,13 +346,18 @@ class XunleiDrive : Drive {
     companion object {
         private const val TEMP_DIR = "starbox临时转存"
 
-        /** CDN 镜像节点：替换直链 host 即可跨节点并发 */
+        /**
+         * CDN 镜像节点。
+         * 注意：这些节点不是等价副本 —— 有的节点没有该文件（404），
+         * 有的被官方停用（域名解析到 127.0.0.2，已剔除 vod0555-aliyun06 / vod0064-txyun08）。
+         * 引擎下载前还会做 DNS 预筛 + Range 验活，双重兜底。
+         * 用法：替换直链 host 即可跨节点并发。
+         */
         val MIRRORS = listOf(
             "vod0780-aliyun04-vip-lixian.xunlei.com",
             "vod0781-aliyun04-vip-lixian.xunlei.com",
             "vod3379-aliyun04-vip-lixian.xunlei.com",
             "vod3429-aliyun04-vip-lixian.xunlei.com",
-            "vod0555-aliyun06-vip-lixian.xunlei.com",
             "vod0556-aliyun06-vip-lixian.xunlei.com",
             "vod0254-aliyun08-vip-lixian.xunlei.com",
             "vod0255-aliyun08-vip-lixian.xunlei.com",
@@ -365,7 +370,6 @@ class XunleiDrive : Drive {
             "vod0088-h04-vip-lixian.xunlei.com",
             "vod0003-h05-vip-lixian.xunlei.com",
             "vod0001-m01-vip-lixian.xunlei.com",
-            "vod0064-txyun08-vip-lixian.xunlei.com",
             "vod0032-z01-vip-lixian.xunlei.com",
             "vod0035-z01-vip-lixian.xunlei.com"
         )

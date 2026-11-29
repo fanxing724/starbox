@@ -1,9 +1,9 @@
 {
-  "versionCode": 58,
-  "versionName": "0.9.48",
-  "notes": "修复 0.9.47 的回归：换线时误把主机名当成下载地址返回，导致所有分片报 no scheme was found、下载完全跑不动。选路逻辑已抽成纯函数并补了单元测试钉住。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.48.apk",
+  "versionCode": 59,
+  "versionName": "0.9.49",
+  "notes": "迅雷线路优化：下载前对每条镜像做 1KB Range 验活，只保留真正能出数据的节点（很多节点活着但没有该文件，会回 404）；剔除两个被官方停用、域名解析到 127.0.0.2 的节点；验活用 8 秒短超时，不拖慢启动。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.49.apk",
   "mirror": "",
-  "size": 8457298,
-  "sha256": "3ca33a9de4513e337c59de794a7e77d73fcbc33a23679404fc2ab4897dfcb583"
+  "size": 8459678,
+  "sha256": "d86ea6aca646ae9688cff7d600bf20a118b6288a91124bdeb8b1132d80c0b7ea"
 }
