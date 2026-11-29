@@ -12,7 +12,9 @@ data class WebCred(
     val deviceId: String,
     val cookie: String,
     /** 毫秒时间戳；短于 30 分钟说明快过期 */
-    val expireAt: Long
+    val expireAt: Long,
+    /** 页面实际使用的 client_id（localStorage 键名后缀），必须与请求头一致 */
+    val clientId: String = "Xqp0kJBXWhwaTpB6"
 ) {
     fun usable(): Boolean =
         token.isNotBlank() && deviceId.isNotBlank() && expireAt > System.currentTimeMillis() + 15_000

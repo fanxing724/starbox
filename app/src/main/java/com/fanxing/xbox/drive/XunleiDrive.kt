@@ -163,7 +163,7 @@ class XunleiDrive : Drive {
             val b = Request.Builder().url(url).get()
                 .header("User-Agent", webUa)
                 .header("X-Device-Id", cred.deviceId)
-                .header("X-Client-Id", WEB_CLIENT_ID)
+                .header("X-Client-Id", cred.clientId)
                 .header("X-Client-Version", WEB_VERSION)
                 .header("Content-Type", "application/json")
                 .header("Origin", "https://pan.xunlei.com")
