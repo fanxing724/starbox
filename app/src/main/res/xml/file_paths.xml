@@ -4,4 +4,5 @@
     <files-path name="internal" path="Download/" />
     <!-- 只授权公共 Download/starbox，日志在其下的 log 子目录 -->
     <external-path name="public_starbox" path="Download/starbox/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

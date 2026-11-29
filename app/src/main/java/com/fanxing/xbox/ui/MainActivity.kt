@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
         intent?.getStringExtra(Intent.EXTRA_TEXT)?.let { parse.pendingLink = it }
 
         maybeShowLegalGate()
+        UpdateUi.autoCheckOnce(this)
     }
 
     override fun onStart() {

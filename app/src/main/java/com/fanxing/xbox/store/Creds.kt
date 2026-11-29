@@ -49,6 +49,11 @@ class Creds(ctx: Context) {
         get() = sp.getBoolean("mirror", true)
         set(v) = sp.edit().putBoolean("mirror", v).apply()
 
+    /** 用户选择「稍后」的版本号，冷启动时不再重复提示 */
+    var skippedUpdate: Int
+        get() = sp.getInt("skipped_update", 0)
+        set(v) = sp.edit().putInt("skipped_update", v).apply()
+
     var saveDir: String
         get() = sp.getString("save_dir", "") ?: ""
         set(v) = sp.edit().putString("save_dir", v).apply()

@@ -1,0 +1,9 @@
+{
+  "versionCode": 54,
+  "versionName": "0.9.44",
+  "notes": "1) 修复迅雷分享解析：改用桌面请求头取页面并伪装浏览器环境，安卓端终于能拿到网页校验令牌；\n2) 迅雷分享下载改为登录 + 自动转存到「starbox临时转存」再取直链，游客会给出登录引导；\n3) 新增应用内自动更新：启动时从 GitHub 读取版本，可直接下载安装包并校验 SHA-256。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.44.apk",
+  "mirror": "https://gofile.io/d/pKHKjNNJ",
+  "size": 8453858,
+  "sha256": "1af6035aed64bcc51510ab55826bea748c7ec6df3858a94f2a64e2922b1692f0"
+}
