@@ -17,8 +17,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tasks: DownloadsFragment
     private lateinit var settings: SettingsFragment
 
+    /** 迅雷网页凭据：取不到缓存时透明打开一次官方页面（只在子线程被调用，可安全阻塞等待） */
+    private var xlPending: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+    private val xlLauncher =
+        registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+        ) { xlPending?.complete(it.resultCode == RESULT_OK) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installXlProvider()
         Palette.apply(this)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
@@ -141,5 +149,41 @@ class MainActivity : AppCompatActivity() {
         private const val TAG_TASKS = "tab_tasks"
         private const val TAG_SETTINGS = "tab_settings"
         private const val KEY_TAB = "selected_tab"
+    }
+
+    /**
+     * 装好迅雷网页凭据提供者。
+     * panGet 会在 IO 线程要凭据，这里用主线程 post 拉起透明页，然后阻塞等结果。
+     */
+    private fun installXlProvider() {
+        com.fanxing.xbox.drive.WebCredStore.provider = {
+            val hit = com.fanxing.xbox.drive.WebCredStore.cached()
+            if (hit != null) {
+                hit
+            } else {
+                val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                xlPending = d
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    try {
+                        xlLauncher.launch(
+                            android.content.Intent(this@MainActivity, XlTokenActivity::class.java)
+                        )
+                    } catch (e: Exception) {
+                        d.complete(false)
+                    }
+                }
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(45_000) { d.await() }
+                } catch (e: Exception) {
+                    false
+                }
+                com.fanxing.xbox.drive.WebCredStore.cached()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        com.fanxing.xbox.drive.WebCredStore.provider = null
+        super.onDestroy()
     }
 }

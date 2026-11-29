@@ -38,6 +38,9 @@ class XunleiDrive : Drive {
     private val clientId = "Xqp0kJBXWhwaTpB6"      // 网页版 client_id
     private val webVersion = "1.93.10"
     private val webHost = "pan.xunlei.com"
+    /** 网页通道 client_id：与服务端校验配套，缺失会报 client_id not match */
+    private val WEB_CLIENT_ID = "Xqp0kJBXWhwaTpB6"
+    private val WEB_VERSION = "1.93.10"
 
     /** 9 条盐，顺序敏感 */
     private val salts = listOf(
@@ -138,18 +141,35 @@ class XunleiDrive : Drive {
 
     // ---------- 请求 ----------
 
+    /**
+     * 迅雷 pan 请求。
+     *
+     * 关键结论（容器实测）：
+     *  1) captcha_sign 的盐每天都在换，本地算盐必然某天全挂 ——
+     *     优先用 WebCredStore 从官方页面取现成的 token；
+     *  2) 光有 token 还不够，必须同时带 X-Client-Id + X-Client-Version，
+     *     否则服务端报 client_id not match（已实测 400 -> 200）。
+     */
     private fun panGet(url: String, action: String): JSONObject {
         var attempt = 0
-        var token = captcha(action)
+        // panGet 保持非 suspend：由 IO 线程调用，阻塞等一次凭据换取可接受
+        var cred = kotlinx.coroutines.runBlocking { WebCredStore.obtain() }
+        var token = cred?.token ?: captcha(action)
         while (attempt < 2) {
             val b = Request.Builder().url(url).get()
                 .header("User-Agent", webUa)
-                .header("X-Device-Id", deviceId)
+                .header("X-Device-Id", cred?.deviceId ?: deviceId)
                 .header("X-Client-Version", "8.31.0.9726")
                 .header("Content-Type", "application/json")
                 .header("Origin", "https://pan.xunlei.com")
                 .header("Referer", "https://pan.xunlei.com/")
                 .header("X-Captcha-Token", token)
+            if (cred != null) {
+                // 网页通道身份：缺这两个头服务端判 client_id not match
+                b.header("X-Client-Id", WEB_CLIENT_ID)
+                b.header("X-Client-Version", WEB_VERSION)
+                if (cred.cookie.isNotBlank()) b.header("Cookie", cred.cookie)
+            }
             // 游客：绝不写 Authorization
             if (accessToken.isNotBlank()) b.header("Authorization", "Bearer $accessToken")
 
@@ -163,8 +183,11 @@ class XunleiDrive : Drive {
                     return j.optJSONObject("data") ?: j
                 }
                 if (err == "captcha_invalid" && attempt == 0) {
+                    // 先弃用现有凭据，重新走一遍「网页取 token」流程
+                    WebCredStore.cache = null
+                    cred = kotlinx.coroutines.runBlocking { WebCredStore.obtain() }
+                    token = cred?.token ?: captcha(action)
                     captchaCache.remove(action)
-                    token = captcha(action)
                     attempt++
                     return@use
                 }
