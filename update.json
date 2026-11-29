@@ -1,9 +1,9 @@
 {
-  "versionCode": 57,
-  "versionName": "0.9.47",
-  "notes": "1) 修复「第一轮没下完就判失败」：现在会自动进入第二轮，只补未完成的分片，已下字节全部保留；\n2) 重新解析下载同名同大小文件时，复用未完成任务续传，不再新建 xxx(1).apk 从零重下；\n3) 坏节点黑名单改按主机名记录，重新取链后依然生效。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.47.apk",
-  "mirror": "https://gofile.io/d/lTj7tkMs",
-  "size": 8457082,
-  "sha256": "9f2e4763792bcf8ddb66b901e920227e68babc59ee37e7c324faf3f64e4da56c"
+  "versionCode": 58,
+  "versionName": "0.9.48",
+  "notes": "修复 0.9.47 的回归：换线时误把主机名当成下载地址返回，导致所有分片报 no scheme was found、下载完全跑不动。选路逻辑已抽成纯函数并补了单元测试钉住。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.48.apk",
+  "mirror": "",
+  "size": 8457298,
+  "sha256": "3ca33a9de4513e337c59de794a7e77d73fcbc33a23679404fc2ab4897dfcb583"
 }

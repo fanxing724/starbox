@@ -81,4 +81,35 @@ object ChunkMath {
             done > length -> length
             else -> done
         }
+
+    /**
+     * 给分片挑线路：按 (index + switches) 轮转，跳过失败 >=2 次的坏节点。
+     *
+     * 返回 (下标, 完整URL)。★ 必须返回完整 URL，不能返回主机名 ——
+     * 黑名单是按主机名记的，曾经误把 key 当成 URL 返回，导致所有分片
+     * 报 "no scheme was found"。这里独立成纯函数就是为了能被单测钉住。
+     * 全部被拉黑时清空黑名单重来，避免死锁。
+     */
+    fun pickSource(
+        sources: List<String>,
+        bad: MutableMap<String, Int>,
+        index: Int,
+        switches: Int
+    ): Pair<Int, String> {
+        require(sources.isNotEmpty()) { "sources 不能为空" }
+        val n = sources.size
+        if (n == 1) return 0 to sources[0]
+        val start = ((index + switches) % n + n) % n
+        for (k in 0 until n) {
+            val i = (start + k) % n
+            val key = hostOf(sources[i])
+            if ((bad[key] ?: 0) < 2) return i to sources[i]
+        }
+        bad.clear()
+        return start to sources[start]
+    }
+
+    fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).host }.getOrNull() ?: url
+
 }

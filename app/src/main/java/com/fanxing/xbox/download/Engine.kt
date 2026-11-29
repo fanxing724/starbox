@@ -445,27 +445,13 @@ object Engine {
      *   这里改成轮转 + 带历史黑名单：某节点连续失败后，新分片优先避开它。
      */
     private fun sourceFor(t: Task, c: Chunk): String {
-        val n = t.sources.size
-        if (n <= 1) return t.sources[0]
-        val bad = t.badSources
-        val start = (c.index + c.switches) % n
-        for (k in 0 until n) {
-            val i = (start + k) % n
-            val src = hostOf(t.sources[i])
-            if ((bad[src] ?: 0) < 2) {
-                c.srcIdx = i
-                return src
-            }
-        }
-        // 全被拉黑：清空重来，总比一直撞同一个死节点强
-        bad.clear()
-        c.srcIdx = start
-        return t.sources[start]
+        val (i, url) = ChunkMath.pickSource(t.sources, t.badSources, c.index, c.switches)
+        c.srcIdx = i
+        return url
     }
 
     /** 黑名单按主机名记：重新取链后 URL 签名会变，但坏节点还是那台 */
-    private fun hostOf(url: String): String =
-        runCatching { java.net.URI(url).host }.getOrNull() ?: url
+    private fun hostOf(url: String): String = ChunkMath.hostOf(url)
 
     private val hostOk = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
