@@ -1,9 +1,9 @@
 {
-  "versionCode": 56,
-  "versionName": "0.9.46",
-  "notes": "1) 下载前先解析镜像节点，剔除被停用（解析到 127.0.0.2）和解析不出来的死节点，不再浪费重试；\n2) 节点返回 404/403 视为该节点没有此文件，永久避开并换线；\n3) 承接 0.9.45 的 5xx 避让与线路轮转，迅雷这类多节点网盘下载更稳。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.46.apk",
-  "mirror": "https://gofile.io/d/Lo7KwkQj",
-  "size": 8456422,
-  "sha256": "39e97fae51f2fe2c163925fb2f67d6155b69808cba863c447d7fde3e05cb0fb6"
+  "versionCode": 57,
+  "versionName": "0.9.47",
+  "notes": "1) 修复「第一轮没下完就判失败」：现在会自动进入第二轮，只补未完成的分片，已下字节全部保留；\n2) 重新解析下载同名同大小文件时，复用未完成任务续传，不再新建 xxx(1).apk 从零重下；\n3) 坏节点黑名单改按主机名记录，重新取链后依然生效。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.47.apk",
+  "mirror": "https://gofile.io/d/lTj7tkMs",
+  "size": 8457082,
+  "sha256": "9f2e4763792bcf8ddb66b901e920227e68babc59ee37e7c324faf3f64e4da56c"
 }

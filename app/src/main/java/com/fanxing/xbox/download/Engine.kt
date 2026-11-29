@@ -46,7 +46,7 @@ class Task(
     val id: String,
     var name: String,
     var sources: List<String>,
-    val headers: Map<String, String>,
+    var headers: Map<String, String>,
     var savePath: String,
     /** 非空表示落盘到 MediaStore（系统 Download），savePath 此时仅作展示 */
     var uri: String? = null,
@@ -173,6 +173,15 @@ object Engine {
     }
 
     fun find(id: String): Task? = tasks.firstOrNull { it.id == id }
+
+    /**
+     * 找同名同大小、尚未完成的任务。
+     * 重新解析下载时优先续传它，而不是新建任务 + 新建「xxx(1).apk」从零重下。
+     */
+    fun findUnfinished(name: String, size: Long): Task? = tasks.firstOrNull {
+        it.state != State.DONE && it.size == size &&
+            (it.name == name || it.name.substringBeforeLast(".") == name.substringBeforeLast("."))
+    }
 
     fun pause(id: String) {
         synchronized(queueLock) {
@@ -379,12 +388,19 @@ object Engine {
                     break
                 }
 
-                t.state = State.ERROR
-                t.error = if (t.failCount > 0 && t.lastHttp > 0)
-                    "直链被拒（HTTP ${t.lastHttp}），已尝试 ${t.sources.size} 条线路仍失败。" +
-                        "可能链接已失效或账号状态异常，建议删除任务重新解析下载"
-                else "部分分片未完成"
-                break
+                if (pass >= 2) {
+                    t.state = State.ERROR
+                    t.error = if (t.failCount > 0 && t.lastHttp > 0)
+                        "直链被拒（HTTP ${t.lastHttp}），已尝试 ${t.sources.size} 条线路仍失败。" +
+                            "可能链接已失效或账号状态异常，建议删除任务重新解析下载"
+                    else "部分分片未完成，点继续可接着下"
+                    break
+                }
+                // 第一轮只是没下完（坏节点已被拉黑），第二轮只补剩下的分片，
+                // 已完成的字节一律保留，绝不从头重下。
+                val left = t.chunks.count { !it.finished }
+                com.fanxing.xbox.store.AppLog.i("DL", "第 1 轮剩 $left 片未完成，进入第 2 轮续传")
+                t.chunks.filter { !it.finished }.forEach { it.switches = 0 }
             }
         } finally {
             tick.cancelAndJoin()
@@ -435,7 +451,7 @@ object Engine {
         val start = (c.index + c.switches) % n
         for (k in 0 until n) {
             val i = (start + k) % n
-            val src = t.sources[i]
+            val src = hostOf(t.sources[i])
             if ((bad[src] ?: 0) < 2) {
                 c.srcIdx = i
                 return src
@@ -446,6 +462,10 @@ object Engine {
         c.srcIdx = start
         return t.sources[start]
     }
+
+    /** 黑名单按主机名记：重新取链后 URL 签名会变，但坏节点还是那台 */
+    private fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).host }.getOrNull() ?: url
 
     private val hostOk = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
@@ -533,7 +553,7 @@ object Engine {
                         // 否则 continue 在 inline lambda 里属于实验特性）
                         // 5xx（503/502）同样是节点问题，别在同一节点上耗重试次数
                         if (r.code >= 500) {
-                            val cur = t.sources[c.srcIdx % t.sources.size]
+                            val cur = hostOf(t.sources[c.srcIdx % t.sources.size])
                             t.badSources[cur] = (t.badSources[cur] ?: 0) + 1
                             if (t.sources.size > 1 && c.switches < switchLimit(t)) {
                                 c.switches++
@@ -546,7 +566,7 @@ object Engine {
                         }
                         if (r.code == 404 || r.code == 403) {
                             // 该节点没有这个文件 / 拒绝服务：换节点才有意义，直接永久避开
-                            val cur = t.sources[c.srcIdx % t.sources.size]
+                            val cur = hostOf(t.sources[c.srcIdx % t.sources.size])
                             t.badSources[cur] = 99
                         }
                         if (r.code in 401..499 && t.sources.size > 1 && c.switches < switchLimit(t)) {

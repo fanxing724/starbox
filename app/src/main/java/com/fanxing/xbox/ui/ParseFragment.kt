@@ -226,6 +226,18 @@ class ParseFragment : Fragment() {
                         if (CredsHolder.useMirror) addAll(expandMirrors(link.url, link.mirrors).drop(1))
                         addAll(link.alternates)
                     }
+                    // 已有同名同大小的未完成任务：换上新直链继续下，别从零重来
+                    val old = Engine.findUnfinished(f.name, f.size)
+                    if (old != null) {
+                        old.sources = sources
+                        old.headers = link.headers
+                        Engine.resume(old.id)
+                        com.fanxing.xbox.store.AppLog.i(
+                            "DL", "复用未完成任务 ${old.name}，已完成 ${old.percent}%"
+                        )
+                        ok++
+                        continue
+                    }
                     // 落盘到系统公共 Download 目录
                     val target = withContext(Dispatchers.IO) {
                         Storage.create(requireContext(), f.name.ifBlank { "file_${f.id}" })
