@@ -1,5 +1,6 @@
 package com.fanxing.xbox.drive
 
+import com.fanxing.xbox.store.AppLog
 import com.fanxing.xbox.store.CredsHolder
 import okhttp3.Request
 import org.json.JSONArray
@@ -23,7 +24,7 @@ class XunleiDrive : Drive {
     override val id = "xunlei"
     override val name = "迅雷网盘"
     override val loginUrl = "https://pan.xunlei.com/"
-    override val desc = "免登录可解析分享。下载需登录；支持 20+ CDN 镜像节点并发"
+    override val desc = "免登录可解析分享（首次自动取网页校验，约 2 秒）；下载需登录，支持 20+ CDN 镜像并发"
     override val guestParse = true
     override val cookieDomain = "https://pan.xunlei.com"
 
@@ -144,33 +145,32 @@ class XunleiDrive : Drive {
     /**
      * 迅雷 pan 请求。
      *
-     * 关键结论（容器实测）：
-     *  1) captcha_sign 的盐每天都在换，本地算盐必然某天全挂 ——
-     *     优先用 WebCredStore 从官方页面取现成的 token；
-     *  2) 光有 token 还不够，必须同时带 X-Client-Id + X-Client-Version，
-     *     否则服务端报 client_id not match（已实测 400 -> 200）。
+     * 结论（容器实测）：
+     *  1) 网页通道的 captcha_sign 由页面里的动态公钥算法生成，盐/算法每天变，
+     *     本地算必然失效 —— 只能用页面现签的 token（XlToken 隐藏 WebView）；
+     *  2) 光有 token 不够，必须同时带 X-Client-Id + X-Client-Version，
+     *     否则服务端报 client_id not match（400 -> 200 已实测）；
+     *  3) token 只有约 5 分钟有效期，失效后重新取一次即可。
      */
     private fun panGet(url: String, action: String): JSONObject {
+        var cred = WebCredStore.cached()
+            ?: kotlinx.coroutines.runBlocking { WebCredStore.obtain(12_000) }
+            ?: throw DriveError("迅雷：网页校验令牌获取失败，请重试")
+
         var attempt = 0
-        // panGet 保持非 suspend：由 IO 线程调用，阻塞等一次凭据换取可接受
-        var cred = kotlinx.coroutines.runBlocking { WebCredStore.obtain() }
-        var token = cred?.token ?: captcha(action)
         while (attempt < 2) {
+            var retried = false
             val b = Request.Builder().url(url).get()
                 .header("User-Agent", webUa)
-                .header("X-Device-Id", cred?.deviceId ?: deviceId)
-                .header("X-Client-Version", "8.31.0.9726")
+                .header("X-Device-Id", cred.deviceId)
+                .header("X-Client-Id", WEB_CLIENT_ID)
+                .header("X-Client-Version", WEB_VERSION)
                 .header("Content-Type", "application/json")
                 .header("Origin", "https://pan.xunlei.com")
                 .header("Referer", "https://pan.xunlei.com/")
-                .header("X-Captcha-Token", token)
-            if (cred != null) {
-                // 网页通道身份：缺这两个头服务端判 client_id not match
-                b.header("X-Client-Id", WEB_CLIENT_ID)
-                b.header("X-Client-Version", WEB_VERSION)
-                if (cred.cookie.isNotBlank()) b.header("Cookie", cred.cookie)
-            }
-            // 游客：绝不写 Authorization
+                .header("X-Captcha-Token", cred.token)
+            if (cred.cookie.isNotBlank()) b.header("Cookie", cred.cookie)
+            // 游客：绝不写空 Authorization
             if (accessToken.isNotBlank()) b.header("Authorization", "Bearer $accessToken")
 
             Http.api.newCall(b.build()).execute().use { r ->
@@ -182,13 +182,13 @@ class XunleiDrive : Drive {
                 if (r.isSuccessful && !j.has("error")) {
                     return j.optJSONObject("data") ?: j
                 }
-                if (err == "captcha_invalid" && attempt == 0) {
-                    // 先弃用现有凭据，重新走一遍「网页取 token」流程
+                if ((err == "captcha_invalid" || err == "captcha_token_invalid") && attempt == 0) {
+                    AppLog.w("Xunlei", "令牌失效（${action}），重新获取")
                     WebCredStore.cache = null
-                    cred = kotlinx.coroutines.runBlocking { WebCredStore.obtain() }
-                    token = cred?.token ?: captcha(action)
-                    captchaCache.remove(action)
-                    attempt++
+                    captchaCache.clear()
+                    cred = kotlinx.coroutines.runBlocking { WebCredStore.obtain(12_000) }
+                        ?: throw DriveError("迅雷：网页校验令牌刷新失败，请重试")
+                    retried = true
                     return@use
                 }
                 val msg = j.optString("error_description").ifBlank { j.optString("message") }
@@ -196,6 +196,7 @@ class XunleiDrive : Drive {
                 throw DriveError("迅雷：$msg")
             }
             attempt++
+            if (!retried) throw DriveError("迅雷：验证码刷新后仍失败")
         }
         throw DriveError("迅雷：验证码刷新后仍失败")
     }

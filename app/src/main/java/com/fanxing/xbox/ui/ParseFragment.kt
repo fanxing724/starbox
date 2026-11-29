@@ -140,7 +140,8 @@ class ParseFragment : Fragment() {
         drive = d
         dirStack.clear()
         com.fanxing.xbox.store.AppLog.i("Parse", "识别=${d.id} url=$url")
-        setStatus("识别为 ${d.name}，正在解析…")
+        val waitingXl = d.id == "xunlei" && com.fanxing.xbox.drive.WebCredStore.cached() == null
+        setStatus("识别为 ${d.name}，" + if (waitingXl) "正在获取网页校验…" else "正在解析…")
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val sh = withContext(Dispatchers.IO) { d.parse(url) }

@@ -47,10 +47,6 @@
         <activity android:name=".ui.LegalActivity" android:exported="false" />
         <activity android:name=".ui.PermsActivity" android:exported="false" />
         <activity android:name=".ui.LogsActivity" android:exported="false" />
-        <activity
-            android:name=".ui.XlTokenActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Xbox.Translucent" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

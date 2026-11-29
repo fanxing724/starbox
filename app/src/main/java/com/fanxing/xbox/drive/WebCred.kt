@@ -25,11 +25,13 @@ object WebCredStore {
 
     fun cached(): WebCred? = cache?.takeIf { it.usable() }
 
-    /** 取可用凭据；没有就现取 */
-    suspend fun obtain(): WebCred? {
+    /** 取可用凭据；没有就现取（带超时，避免一直挂着） */
+    suspend fun obtain(timeoutMs: Long = 15_000): WebCred? {
         cached()?.let { return it }
         val p = provider ?: return null
-        val got = runCatching { p() }.getOrNull()
+        val got = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { p() }
+        }.getOrNull()
         if (got != null && got.usable()) { cache = got; return got }
         return null
     }

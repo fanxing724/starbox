@@ -7,6 +7,11 @@ import com.fanxing.xbox.store.CredsHolder
 
 class App : Application() {
 
+    companion object {
+        private lateinit var inst: App
+        fun get(): App = inst
+    }
+
     /** 闪退现场留存：把堆栈写进日志文件，避免崩溃后什么都不留 */
     private fun installCrashLogger() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -42,11 +47,14 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        inst = this
         CredsHolder.creds = Creds.get(this)
         com.fanxing.xbox.store.AppLog.init(this)
         installCrashLogger()
         com.fanxing.xbox.store.AppLog.i("App", "starbox 启动")
         com.fanxing.xbox.download.Engine.init(this)
+        // 迅雷令牌的提供者放在 Application：解析入口可能在任意页面
+        com.fanxing.xbox.drive.WebCredStore.provider = { com.fanxing.xbox.drive.XlToken.obtain() }
         // 固定浅色，彻底关闭明暗切换（配色由 Palette 覆盖层决定）
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
     }
