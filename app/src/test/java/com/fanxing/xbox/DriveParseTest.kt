@@ -110,6 +110,8 @@ class DriveParseTest {
         assertTrue("夸克必须同时可游客解析且可登录", both.contains("quark"))
         assertTrue("迅雷必须同时可游客解析且可登录", both.contains("xunlei"))
         assertTrue("PikPak 必须同时可游客解析且可登录", both.contains("pikpak"))
+        // UC 的「转存后下载」必须有登录入口，否则转存按钮点了只会提示去登录却无处可登
+        assertTrue("UC 必须同时可游客解析且可登录", both.contains("uc"))
 
         // 凡提供了登录页的盘，都必须能进登录流程
         Registry.all.filter { it.loginUrl != null }.forEach {

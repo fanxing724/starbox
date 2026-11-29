@@ -54,10 +54,6 @@ class Creds(ctx: Context) {
         get() = sp.getInt("skipped_update", 0)
         set(v) = sp.edit().putInt("skipped_update", v).apply()
 
-    var saveDir: String
-        get() = sp.getString("save_dir", "") ?: ""
-        set(v) = sp.edit().putString("save_dir", v).apply()
-
     companion object {
         @Volatile private var inst: Creds? = null
         fun get(ctx: Context): Creds =
@@ -68,7 +64,7 @@ class Creds(ctx: Context) {
 /** 供非 UI 层（下载引擎 / 网盘驱动）读取全局设置与凭据 */
 object CredsHolder {
     @Volatile lateinit var creds: Creds
-    val connections: Int get() = if (::creds.isInitialized) creds.connections else 32
+    val connections: Int get() = if (::creds.isInitialized) creds.connections else 16
     val parallelTasks: Int get() = if (::creds.isInitialized) creds.parallelTasks else 3
     val useMirror: Boolean get() = if (::creds.isInitialized) creds.useMirror else true
     fun cookie(id: String): String = if (::creds.isInitialized) creds.cookie(id) else ""

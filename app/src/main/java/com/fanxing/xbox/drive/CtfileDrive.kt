@@ -7,14 +7,15 @@ import org.json.JSONObject
  * 城通网盘（免登录，VIP 文件走多线路）。
  *
  * 文件 ID 两段 = 文件，三段 = 文件夹。
- * is_vip=1 时直接取 vip_dx/yd/lt_url 或 us_downurl_a（多线路可并发）。
+ * is_vip=1 时从 vip_dx/yd/lt_url、us_downurl_a 里取**第一条**可用链接
+ * （它们是同文件的多条候选链，不是等价镜像，只有单链会被使用）。
  */
 class CtfileDrive : Drive {
 
     override val id = "ctfile"
     override val name = "城通网盘"
     override val loginUrl = "https://home.ctfile.com/"
-    override val desc = "免登录。VIP 文件走多条 CDN 线路，可并发加速"
+    override val desc = "免登录。VIP 文件自动选择一条可用 CDN 线路；非 VIP 文件可能要求登录"
     override val guestParse = true
     override val cookieDomain = "https://www.ctfile.com"
 

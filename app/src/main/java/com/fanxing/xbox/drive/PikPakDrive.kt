@@ -190,7 +190,7 @@ class PikPakDrive : Drive {
 
     override fun link(share: ShareRef, file: RemoteFile): DirectLink {
         if (accessToken.isBlank()) {
-            throw DriveError("PikPak：下载需要登录（分享文件要先转存到自己网盘），请在设置里登录")
+            throw DriveError("PikPak：下载需要登录，请在设置里登录后再试（部分分享文件需先保存到自己网盘）")
         }
         val url = "$api/drive/v1/files/${file.id}?usage=FETCH&_magic=2021"
         val j = get(url, "GET:/drive/v1/files/${file.id}")

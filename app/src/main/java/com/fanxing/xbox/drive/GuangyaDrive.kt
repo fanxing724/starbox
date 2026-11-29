@@ -61,7 +61,7 @@ class GuangyaDrive : Drive {
             val code = j.opt("code")?.toString() ?: "0"
             if (code != "0" && code != "null" && code != "success" && j.optString("msg") != "success") {
                 val hint = when (code) {
-                    "207" -> "分享者未开启免登录下载，需登录光鸭并转存后才能下载"
+                    "207" -> "分享者未开启免登录下载，请让分享者开启，或改用其他分享链接"
                     "209" -> "提取码错误或缺失"
                     else -> j.optString("msg").ifBlank { j.optString("message") }
                 }

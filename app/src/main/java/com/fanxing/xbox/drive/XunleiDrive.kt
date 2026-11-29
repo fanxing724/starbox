@@ -24,7 +24,7 @@ class XunleiDrive : Drive {
     override val id = "xunlei"
     override val name = "迅雷网盘"
     override val loginUrl = "https://pan.xunlei.com/"
-    override val desc = "免登录可解析分享（首次自动取网页校验，约 2 秒）；下载需登录，支持 20+ CDN 镜像并发"
+    override val desc = "免登录可解析分享（首次自动取网页校验，约 2 秒）；下载需登录，登录后自动转存再取链，多 CDN 节点并发拉取"
     override val guestParse = true
     override val cookieDomain = "https://pan.xunlei.com"
 
@@ -290,7 +290,6 @@ class XunleiDrive : Drive {
     }
 
     private fun fileDetail(fileId: String): JSONObject {
-        val action = "GET:/drive/v1/files/$fileId"
         val url = "$pan/drive/v1/files/$fileId?_magic=2021&usage=FETCH" +
             "&thumbnail_size=SIZE_LARGE&with=audit"
         return panExecute(url, null)

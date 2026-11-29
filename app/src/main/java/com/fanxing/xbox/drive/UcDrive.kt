@@ -5,20 +5,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * UC 网盘（游客链路，无需登录）。
+ * UC 网盘（游客链路 + 可选登录）。
  *
- * 三个必须条件，缺一个 OSS 直链就 403：
+ * 游客直链三个必须条件，缺一个就 403：
  *   1. Referer: https://drive.uc.cn/   （缺它还会被限速到 ~100KB/s）
  *   2. uc-cloud-drive 客户端 UA
  *   3. Cookie: __pugs=<游客令牌>        （取链接口的 Set-Cookie 下发）
  * 且只能 GET，HEAD 一律被 Callback 拒绝。
+ *
+ * 游客通道有大小限制，超限需登录后走「转存」（drive.uc.cn 网页登录拿 Cookie）。
  */
 class UcDrive : Drive {
 
     override val id = "uc"
     override val name = "UC 网盘"
-    override val loginUrl: String? = null
-    override val desc = "免登录解析下载。游客通道有大小限制，超限可用「转存后下载」"
+    override val loginUrl = "https://drive.uc.cn/"
+    // 配了登录页 ≠ 需要登录：UC 游客可解析，故显式覆盖默认推断
+    override val guestParse = true
+    override val cookieDomain = "https://drive.uc.cn"
+    override val desc = "免登录解析下载。游客通道有大小限制，超限可登录后转存下载"
 
     private val api = "https://pc-api.uc.cn"
     private val TEMP_DIR = "starbox临时转存"
