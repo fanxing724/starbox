@@ -24,6 +24,7 @@ class UcDrive : Drive {
     override val guestParse = true
     override val cookieDomain = "https://drive.uc.cn"
     override val desc = "免登录解析下载。游客通道有大小限制，超限可登录后转存下载"
+    override val connBudget = 256
 
     private val api = "https://pc-api.uc.cn"
     private val TEMP_DIR = "starbox临时转存"

@@ -65,6 +65,15 @@ interface Drive {
     val supportsTransfer: Boolean get() = false
 
     /**
+     * 该网盘的并发连接预算（0 = 不设限，沿用用户设置）。
+     *
+     * 各家服务端拐点不同：迅雷十几条以上就开始 503，夸克能吃到几百条。
+     * 全局一个并发值必然顾此失彼，所以按盘夹取。
+     * 思路参考 GeZi-downloader（AGPL-3.0）的 PanConnBudget，见 docs/REFERENCE.md。
+     */
+    val connBudget: Int get() = 0
+
+    /**
      * 把分享文件转存到自己网盘，返回**个人网盘里**的文件对象。
      * 用于游客直下被拒（大文件/需登录）时的兜底路径。
      */

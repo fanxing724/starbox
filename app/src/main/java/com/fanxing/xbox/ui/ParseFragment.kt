@@ -251,7 +251,8 @@ class ParseFragment : Fragment() {
                             savePath = target.file?.absolutePath ?: target.displayPath,
                             uri = target.uri?.toString(),
                             displayPath = target.displayPath,
-                            size = f.size
+                            size = f.size,
+                            connCap = d.connBudget
                         )
                     )
                     ok++

@@ -15,6 +15,7 @@ class AliyunDrive : Drive {
     override val loginUrl = "https://www.alipan.com/"
     override val desc = "需登录。分享链接解析稳定"
     override val cookieDomain = "https://www.alipan.com"
+    override val connBudget = 64
 
     private val api = "https://api.alipan.com"
     private val ua =

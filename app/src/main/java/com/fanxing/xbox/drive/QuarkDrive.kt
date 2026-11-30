@@ -23,6 +23,7 @@ class QuarkDrive : Drive {
     override val desc = "免登录可解析。小文件直接下，大文件需登录或转存"
     override val guestParse = true
     override val cookieDomain = "https://pan.quark.cn"
+    override val connBudget = 512
 
     private val api = "https://drive-pc.quark.cn"
     private val TEMP_DIR = "starbox临时转存"

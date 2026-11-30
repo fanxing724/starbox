@@ -16,7 +16,7 @@ versionName = "0.9.50"    // 展示用
 ## 2. 构建 + 测试
 
 ```bash
-./gradlew testDebugUnitTest     # 47 项 JVM 单测
+./gradlew testDebugUnitTest     # 63 项 JVM 单测
 ./gradlew assembleRelease       # 正式包（本机有 keystore.properties）
 ```
 

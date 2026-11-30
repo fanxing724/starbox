@@ -296,6 +296,9 @@ class XunleiDrive : Drive {
     }
 
     override val supportsTransfer = true
+    // 迅雷 CDN 对单文件并发很敏感，十几条以上就开始 503；
+    // 宁可少开几条稳定跑，也不要靠重试去撞风控。
+    override val connBudget = 16
 
     /** 转存到「starbox临时转存」目录，返回个人网盘里的新文件对象 */
     override fun transfer(share: ShareRef, files: List<RemoteFile>): List<RemoteFile> {

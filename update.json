@@ -1,9 +1,9 @@
 {
-  "versionCode": 60,
-  "versionName": "0.9.50",
-  "notes": "修 UC「转存后下载」点不动的问题：UC 此前没有登录入口，转存按钮会提示去登录却无处可登，现在补上 drive.uc.cn 网页登录。另修正三处过度宣称的说明（115 秒传、迅雷镜像数量、城通多线路并发），并把坏节点选路、UC 登录可达性纳入单测；新增 docs/TROUBLESHOOTING.md 与 docs/RELEASE.md。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.50.apk",
+  "versionCode": 61,
+  "versionName": "0.9.51",
+  "notes": "下载引擎三项改进（参考 GeZi-downloader 的机制，独立实现）：1) 按网盘分配并发预算，迅雷 16 / 阿里 64 / UC 256 / 夸克 512，与你的设置取小，多任务并行时软分配并保底 16 条，不再拿全局 512 去撞迅雷风控；2) 相对判慢换线，以在飞速度中位数的一半为线，整窗零字节判死连接，整体被限速时不再全员误判重连；3) CDN 偶发忽略 Range 回 200 时先短退避重试，60 秒内满 3 次才判定不支持。新增 16 项单测（共 63 项）与 docs/REFERENCE.md 参考记录。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.51.apk",
   "mirror": "",
-  "size": 8459626,
-  "sha256": "98eb9d5d761ee895b38b146a983dc66cedb461b6bb1ecc4c0b110309e8fe284f"
+  "size": 8462486,
+  "sha256": "3a6500efd3f3ecec82c641a3648a35163cf2c953c82a8ac99e4779f78efff94b"
 }

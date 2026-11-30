@@ -36,7 +36,11 @@ class Chunk(
     /** 当前用第几条源；4xx 被拒时顺延到下一条（主链/镜像/备用线路） */
     @Volatile var srcIdx: Int = 0,
     /** 已换过几次线路；必须有上限，否则所有节点都坏时会无限换下去 */
-    @Volatile var switches: Int = 0
+    @Volatile var switches: Int = 0,
+    /** 最近一个测速窗口的速度（字节/秒），用于「相对中位数」判慢 */
+    @Volatile var bps: Long = 0,
+    /** 因慢/死连接换线的次数，与失败换线分开计数，上限 3 */
+    @Volatile var slowSwitches: Int = 0
 ) {
     val length: Long get() = end - start + 1
     val finished: Boolean get() = done >= length
@@ -56,7 +60,9 @@ class Task(
     var size: Long = 0,
     var state: State = State.QUEUED,
     var error: String = "",
-    var speed: Long = 0
+    var speed: Long = 0,
+    /** 该网盘的并发预算（0 = 不限），来自 Drive.connBudget */
+    var connCap: Int = 0
 ) {
     val chunks = CopyOnWriteArrayList<Chunk>()
     val downloaded: Long get() = chunks.sumOf { it.done }
@@ -71,6 +77,8 @@ class Task(
     @Volatile var lastHttp: Int = 0
     /** 旧执行未退出时收到的继续请求，等它退出后再入队 */
     @Volatile internal var resumeRequested: Boolean = false
+    /** Range 被忽略的容忍窗口（偶发 200 不该直接判死整个任务） */
+    internal val rangeGate = RangeGate()
 }
 
 /**
@@ -438,7 +446,10 @@ object Engine {
 
     private fun connectionsFor(t: Task): Int {
         val n = com.fanxing.xbox.store.CredsHolder.connections
-        return n.coerceIn(1, MAX_TOTAL_CONNS)
+        // 按盘预算夹取：迅雷这类盘开太多连接只会换来 503，
+        // 用户设的 512 不该原样套到每一家头上。
+        return ChunkMath.connBudget(n, t.connCap, activeTasks.get())
+            .coerceIn(1, MAX_TOTAL_CONNS)
     }
 
     /**
@@ -519,6 +530,10 @@ object Engine {
     /** 单个分片最多换几次线路：够遍历两轮所有节点，又不会死循环 */
     private fun switchLimit(t: Task): Int = minOf(t.sources.size * 2, 24)
 
+    /** 在飞分片的速度中位数，作为「相对判慢」的基准线 */
+    private fun medianBps(t: Task): Long =
+        ChunkMath.median(t.chunks.filter { !it.finished && it.bps > 0 }.map { it.bps })
+
     private fun probeSize(t: Task): Long {
         val req = Request.Builder().url(t.sources[0])
             .header("Range", "bytes=0-0")
@@ -550,6 +565,7 @@ object Engine {
 
     private suspend fun fetchChunk(t: Task, c: Chunk, sink: Sink) {
         var attempt = 0
+        var rangeTries = 0
         var lastErr = ""
         var lastCode = 0
         // 最多 2 次：同一个 URL 连撞多次只会加重服务端风控，没有意义
@@ -562,12 +578,18 @@ object Engine {
                     .get().build()
 
                 var switched = false
+                var slowSwitch = false
                 Http.dl.newCall(req).execute().use { r ->
                     if (r.code == 200) {
                         // 服务器忽略了 Range，回的是「整个文件」。
                         // 多分片时每片都会把文件开头写到自己的偏移上 → 静默损坏，必须拒绝。
+                        // 但偶发丢 Range 是分钟级抖动，一次就判死太狠：
+                        // 60s 窗口内不足 3 次当普通失败短退避重试，超了才认定真不支持。
                         if (from != 0L || t.chunks.size != 1) {
-                            throw DriveErr("服务器不支持 Range（HTTP 200），无法分片下载")
+                            if (t.rangeGate.hit(System.currentTimeMillis())) {
+                                throw DriveErr("服务器不支持 Range（HTTP 200），无法分片下载")
+                            }
+                            throw RangeIgnored("服务器偶发忽略 Range（HTTP 200）")
                         }
                     } else if (r.code != 206) {
                         // 4xx 多为「这条链被拒/已失效」。若还有别的源（备用线路），
@@ -629,8 +651,10 @@ object Engine {
                         throw DriveErr("分片 ${c.index} HTTP ${r.code}")
                     } else {
                         // 206 要完整校验区间：起点、终点、总大小
-                        ChunkMath.checkRange(r.header("Content-Range"), from, c.end, t.size)
-                            ?.let { throw DriveErr("分片 ${c.index} $it") }
+                        val rangeErr = ChunkMath.checkRange(
+                            r.header("Content-Range"), from, c.end, t.size
+                        )
+                        if (rangeErr != null) throw DriveErr("分片 ${c.index} $rangeErr")
                     }
                     if (attempt == 0 && c.done == 0L && t.chunks.size <= 24) {
                         com.fanxing.xbox.store.AppLog.d(
@@ -642,6 +666,8 @@ object Engine {
                         var pos = from
                         val buf = ByteArray(64 * 1024)
                         val input = body.byteStream()
+                        var winStart = System.currentTimeMillis()
+                        var winBytes = 0L
                         while (!t.cancelFlag.get()) {
                             val n = input.read(buf)
                             if (n <= 0) break
@@ -651,9 +677,39 @@ object Engine {
                             sink.writeAt(pos, buf, want)
                             pos += want
                             c.done += want
+                            winBytes += want
+                            // 每 2s 一个测速窗：判慢用「在飞中位数的一半」而不是固定阈值，
+                            // 否则服务端整体限速时会把所有片一起判慢、集体重连自伤。
+                            val now = System.currentTimeMillis()
+                            val elapsed = now - winStart
+                            if (elapsed >= 2_000) {
+                                c.bps = winBytes * 1000 / elapsed
+                                val act = ChunkMath.slowAction(
+                                    winBytes, c.bps, medianBps(t), c.length - c.done
+                                )
+                                winStart = now
+                                winBytes = 0
+                                if (act != ChunkMath.Slow.KEEP &&
+                                    c.slowSwitches < 3 && t.sources.size > 1
+                                ) {
+                                    c.slowSwitches++
+                                    slowSwitch = true
+                                    val why = if (act == ChunkMath.Slow.DEAD) "连接僵死"
+                                    else "速度 ${c.bps / 1024}KB/s 低于在飞中位数"
+                                    com.fanxing.xbox.store.AppLog.i(
+                                        "DL", "片${c.index} $why，换线（第 ${c.slowSwitches} 次）"
+                                    )
+                                    break
+                                }
+                            }
                             if (want < n || c.finished) break
                         }
                     }
+                }
+                if (slowSwitch) {
+                    // 慢/死连接换线：不消耗正式重试次数，也不退避（换条线马上接着下）
+                    c.switches++
+                    continue
                 }
                 if (switched) continue   // 已切到下一条源，重新请求
                 if (c.finished) return
@@ -661,6 +717,15 @@ object Engine {
                 attempt++
             } catch (e: Exception) {
                 if (t.cancelFlag.get()) return
+                if (e is RangeIgnored) {
+                    // 偶发忽略 Range：短退避重试，不占用「同一 URL 最多 2 次」的额度
+                    rangeTries++
+                    com.fanxing.xbox.store.AppLog.w(
+                        "DL", "片${c.index} 偶发忽略 Range，第 $rangeTries 次短退避重试"
+                    )
+                    delay(minOf(150L * rangeTries, 5_000L))
+                    continue
+                }
                 attempt++
                 t.error = e.message ?: "分片重试"
                 lastErr = e.message ?: ""
@@ -704,6 +769,7 @@ object Engine {
                     .put("savePath", t.savePath)
                     .put("uri", t.uri ?: "")
                     .put("displayPath", t.displayPath)
+                    .put("connCap", t.connCap)
                 val f = metaFile(t)
                 f.parentFile?.mkdirs()
                 val tmp = File(f.absolutePath + ".tmp")
@@ -737,7 +803,8 @@ object Engine {
                     uri = o.optString("uri").ifBlank { null },
                     displayPath = o.optString("displayPath"),
                     size = o.optLong("size"),
-                    state = State.PAUSED
+                    state = State.PAUSED,
+                    connCap = o.optInt("connCap", 0)
                 )
                 val arr = o.optJSONArray("chunks") ?: JSONArray()
                 for (i in 0 until arr.length()) {

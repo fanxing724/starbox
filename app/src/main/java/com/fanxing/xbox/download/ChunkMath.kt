@@ -112,4 +112,59 @@ object ChunkMath {
     fun hostOf(url: String): String =
         runCatching { java.net.URI(url).host }.getOrNull() ?: url
 
+    // ---------------- 并发与慢连接策略 ----------------
+    // 以下三个纯函数参考 GeZi-downloader（AGPL-3.0）的 PanConnBudget / SlowWatchdog 思路，
+    // 见 docs/REFERENCE.md。数值按 starbox 自己的场景取，不照抄它的桌面端参数。
+
+    /**
+     * 本次任务实际开多少连接。
+     *
+     * 各家服务端拐点不同（迅雷超过十几条就开始 503），全局一个并发值必然顾此失彼，
+     * 所以按盘给预算 [cap]（0 = 该盘未设预算），再与用户设置取小。
+     * 多任务并行时按 `预算/任务数×2` 给软上限（允许超售，因为不会同时满载），
+     * 但保底 16 条，避免「两个迅雷任务各分 8 条」直接假死。
+     */
+    fun connBudget(user: Int, cap: Int, tasks: Int): Int {
+        val u = user.coerceAtLeast(1)
+        if (cap <= 0) return u
+        val n = tasks.coerceAtLeast(1)
+        val soft = minOf(cap / n * 2, cap).coerceAtLeast(1)
+        val ceiling = minOf(u, soft)
+        return maxOf(ceiling, minOf(16, cap, u))
+    }
+
+    /** 在飞连接速度的中位数；空列表返回 0 */
+    fun median(values: List<Long>): Long {
+        if (values.isEmpty()) return 0
+        val s = values.sorted()
+        val m = s.size / 2
+        return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2
+    }
+
+    enum class Slow { KEEP, SWITCH, DEAD }
+
+    /**
+     * 慢连接判定：用「相对中位数」而不是固定阈值。
+     *
+     * 固定阈值（比如 16KB/s）在服务端整体限速时会把所有连接一起判慢，
+     * 每轮上千次重连纯属自伤。这里以在飞速度中位数的一半为线，
+     * 再兜一个 4KB/s 的死亡底线；整窗 0 字节视为死连接，立即换。
+     *
+     * 换线本身有握手成本：只有「剩余字节 / 当前速度」大于这个成本才值得换，
+     * 收尾阶段（剩余 <= 1MB）把成本抬到 5s，让小尾巴老实下完。
+     */
+    fun slowAction(
+        windowBytes: Long,
+        bps: Long,
+        medianBps: Long,
+        remaining: Long
+    ): Slow {
+        if (windowBytes <= 0) return Slow.DEAD
+        val line = maxOf(medianBps / 2, 4L * 1024)
+        if (bps >= line) return Slow.KEEP
+        val costSec = if (remaining <= 1024 * 1024) 5 else 1
+        val secondsLeft = remaining.toDouble() / maxOf(bps, 1L)
+        return if (secondsLeft > costSec) Slow.SWITCH else Slow.KEEP
+    }
+
 }
