@@ -281,11 +281,21 @@ object XlToken {
         val dev = j.optString("d")
         val exp = j.optLong("e")
         if (tk.isBlank() || dev.isBlank()) return
-        // 页面会把上一次的令牌留在 localStorage，读到过期的必须重载页面重签
+        // 页面会把上一次的令牌留在 localStorage，读到过期的必须重载页面重签。
+        // 只 reload 不够：页面看到键还在、还没到期（它自己的判断口径不同）就不会重签，
+        // 所以先把 captcha_* 键删掉，逼它重新走一次签发。
         if (exp <= System.currentTimeMillis() + 20_000) {
             if (!staleReloaded) {
                 staleReloaded = true
-                AppLog.i("Xunlei", "页面里是过期令牌，重载重签")
+                AppLog.i("Xunlei", "页面里是过期令牌，删键后重载重签")
+                runCatching {
+                    web?.evaluateJavascript(
+                        "try{Object.keys(localStorage)" +
+                            ".filter(function(k){return k.indexOf('captcha_')===0;})" +
+                            ".forEach(function(k){localStorage.removeItem(k);});}catch(e){}",
+                        null
+                    )
+                }
                 runCatching { web?.loadUrl(PAGE) }
             }
             return

@@ -278,15 +278,32 @@ class XunleiDrive : Drive {
                 fileDetail(moved.id)
             } else throw e
         }
-        var link = data.optJSONObject("links")
-            ?.optJSONObject("application/octet-stream")?.optString("url")
-            ?: data.optString("web_content_link")
+        val link = pickLink(data)
         if (link.isBlank()) {
             throw DriveError("迅雷：该文件没有可用的下载直链（可能被风控或需要会员）")
         }
         val headers = mutableMapOf("User-Agent" to webUa)
         headers["Authorization"] = "Bearer $accessToken"
         return DirectLink(url = link, headers = headers, mirrors = MIRRORS)
+    }
+
+    /**
+     * 从文件详情里挑直链。字段优先级参考 GeZi-downloader（AGPL-3.0）的取链顺序：
+     * web_content_link → links["application/octet-stream"].url → medias[].link.url → download_url。
+     * 不同文件类型/风控状态下服务端只填其中一部分，多兜几层比直接报「没有直链」强。
+     */
+    private fun pickLink(data: JSONObject): String {
+        data.optString("web_content_link").takeIf { it.isNotBlank() }?.let { return it }
+        data.optJSONObject("links")?.optJSONObject("application/octet-stream")
+            ?.optString("url")?.takeIf { it.isNotBlank() }?.let { return it }
+        val medias = data.optJSONArray("medias")
+        if (medias != null) {
+            for (i in 0 until medias.length()) {
+                val u = medias.optJSONObject(i)?.optJSONObject("link")?.optString("url") ?: ""
+                if (u.isNotBlank()) return u
+            }
+        }
+        return data.optString("download_url")
     }
 
     private fun fileDetail(fileId: String): JSONObject {
