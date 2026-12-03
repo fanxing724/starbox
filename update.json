@@ -1,9 +1,9 @@
 {
-  "versionCode": 62,
-  "versionName": "0.9.52",
-  "notes": "迅雷两处改进（对照 GeZi-downloader 的实现）：1) 网页令牌过期时先删掉 localStorage 里的 captcha_* 键再重载，逼页面重新签发，避免只重载但页面认为没到期而拿不到新令牌；2) 取直链多兜两层字段（web_content_link → links → medias[].link.url → download_url），减少「没有可用直链」的误报。docs/REFERENCE.md 补齐协议侧逐条对照与待办。",
-  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.52.apk",
+  "versionCode": 63,
+  "versionName": "0.9.53",
+  "notes": "UC 下载自动开启多线程加速：新增按盘「自动加速保底」（autoConns）。UC 单连接常被限速，当用户线程数低于 32 时自动抬到 32 条连接（仍受 256 的并发预算约束，多任务、断点续传、慢线换源逻辑不变），用户设置更高时尊重用户。配套补充 UcDrive 说明与自动加速策略单测。",
+  "url": "https://dbdeskcloud-xece676py3zdzif9.database.nocode.cn/storage/v1/object/public/ai-files/uploads/starbox-0.9.53.apk",
   "mirror": "",
-  "size": 8462794,
-  "sha256": "2b79e225fc10b427794f6355928dcbe2f7f688fb0f23cdd2a7965ccaecc79aaf"
+  "size": 8463458,
+  "sha256": "5434891b4565576d49923d0f00b52dfca55c664f151db88f437f137104c256ad"
 }

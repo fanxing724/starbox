@@ -123,14 +123,21 @@ object ChunkMath {
      * 所以按盘给预算 [cap]（0 = 该盘未设预算），再与用户设置取小。
      * 多任务并行时按 `预算/任务数×2` 给软上限（允许超售，因为不会同时满载），
      * 但保底 16 条，避免「两个迅雷任务各分 8 条」直接假死。
+     *
+     * [auto] 是该盘的自动加速保底：用户设置低于它就抬到它（仍受 [cap] 约束）。
      */
-    fun connBudget(user: Int, cap: Int, tasks: Int): Int {
+    fun connBudget(user: Int, cap: Int, tasks: Int, auto: Int = 0): Int {
         val u = user.coerceAtLeast(1)
-        if (cap <= 0) return u
+        // 自动加速：把用户设置抬到保底值；保底本身也不能超过盘预算
+        val eff = if (auto > 0) {
+            val floorCap = if (cap > 0) minOf(auto, cap) else auto
+            maxOf(u, floorCap)
+        } else u
+        if (cap <= 0) return eff
         val n = tasks.coerceAtLeast(1)
         val soft = minOf(cap / n * 2, cap).coerceAtLeast(1)
-        val ceiling = minOf(u, soft)
-        return maxOf(ceiling, minOf(16, cap, u))
+        val ceiling = minOf(eff, soft)
+        return maxOf(ceiling, minOf(16, cap, eff))
     }
 
     /** 在飞连接速度的中位数；空列表返回 0 */

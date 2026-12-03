@@ -57,6 +57,23 @@ class EnginePolicyTest {
         assertTrue(ChunkMath.connBudget(-5, 16, -1) >= 1)
     }
 
+    @Test
+    fun `自动加速把低于保底的用户设置抬到保底`() {
+        // UC：预算 256，保底 32；用户默认 16 → 自动抬到 32
+        assertEquals(32, ChunkMath.connBudget(16, 256, 1, 32))
+        assertEquals(32, ChunkMath.connBudget(8, 256, 1, 32))
+        // 多任务也保持保底
+        assertEquals(32, ChunkMath.connBudget(16, 256, 3, 32))
+    }
+
+    @Test
+    fun `自动加速不越预算也不压用户的高设置`() {
+        // 保底 32 但盘预算只有 16 → 夹到 16
+        assertEquals(16, ChunkMath.connBudget(16, 16, 1, 32))
+        // 用户已经设得比保底高 → 尊重用户
+        assertEquals(64, ChunkMath.connBudget(64, 256, 1, 32))
+    }
+
     // ---------------- 中位数 ----------------
 
     @Test

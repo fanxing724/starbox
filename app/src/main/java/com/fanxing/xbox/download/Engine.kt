@@ -62,7 +62,9 @@ class Task(
     var error: String = "",
     var speed: Long = 0,
     /** 该网盘的并发预算（0 = 不限），来自 Drive.connBudget */
-    var connCap: Int = 0
+    var connCap: Int = 0,
+    /** 该网盘的自动加速保底（0 = 不抬升），来自 Drive.autoConns */
+    var autoConnCap: Int = 0
 ) {
     val chunks = CopyOnWriteArrayList<Chunk>()
     val downloaded: Long get() = chunks.sumOf { it.done }
@@ -448,8 +450,13 @@ object Engine {
         val n = com.fanxing.xbox.store.CredsHolder.connections
         // 按盘预算夹取：迅雷这类盘开太多连接只会换来 503，
         // 用户设的 512 不该原样套到每一家头上。
-        return ChunkMath.connBudget(n, t.connCap, activeTasks.get())
+        // autoConnCap > 0 的盘（如 UC）会自动把线程数抬到保底值，开启多线程加速。
+        val eff = ChunkMath.connBudget(n, t.connCap, activeTasks.get(), t.autoConnCap)
             .coerceIn(1, MAX_TOTAL_CONNS)
+        if (t.autoConnCap > 0 && eff > n) {
+            com.fanxing.xbox.store.AppLog.i("DL", "该盘自动加速：连接数 $n -> $eff")
+        }
+        return eff
     }
 
     /**
@@ -770,6 +777,7 @@ object Engine {
                     .put("uri", t.uri ?: "")
                     .put("displayPath", t.displayPath)
                     .put("connCap", t.connCap)
+                    .put("autoConnCap", t.autoConnCap)
                 val f = metaFile(t)
                 f.parentFile?.mkdirs()
                 val tmp = File(f.absolutePath + ".tmp")
@@ -804,7 +812,8 @@ object Engine {
                     displayPath = o.optString("displayPath"),
                     size = o.optLong("size"),
                     state = State.PAUSED,
-                    connCap = o.optInt("connCap", 0)
+                    connCap = o.optInt("connCap", 0),
+                    autoConnCap = o.optInt("autoConnCap", 0)
                 )
                 val arr = o.optJSONArray("chunks") ?: JSONArray()
                 for (i in 0 until arr.length()) {

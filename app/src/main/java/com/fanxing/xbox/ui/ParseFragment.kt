@@ -252,7 +252,8 @@ class ParseFragment : Fragment() {
                             uri = target.uri?.toString(),
                             displayPath = target.displayPath,
                             size = f.size,
-                            connCap = d.connBudget
+                            connCap = d.connBudget,
+                            autoConnCap = d.autoConns
                         )
                     )
                     ok++

@@ -23,8 +23,10 @@ class UcDrive : Drive {
     // 配了登录页 ≠ 需要登录：UC 游客可解析，故显式覆盖默认推断
     override val guestParse = true
     override val cookieDomain = "https://drive.uc.cn"
-    override val desc = "免登录解析下载。游客通道有大小限制，超限可登录后转存下载"
+    override val desc = "免登录解析下载，自动多线程加速。游客通道有大小限制，超限可登录后转存下载"
     override val connBudget = 256
+    // UC 单连接常被限速，默认 16 条跑不满带宽：自动抬到 32 条加速
+    override val autoConns = 32
 
     private val api = "https://pc-api.uc.cn"
     private val TEMP_DIR = "starbox临时转存"
