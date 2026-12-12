@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="./docs/project-cover/cover.light.png">
+  <img src="./docs/project-cover/cover.png" alt="StarBox · 轻量网盘下载 项目封面" width="100%">
+</picture>
+
 # starbox
 
 [![Build APK](https://github.com/fanxing724/starbox/actions/workflows/build.yml/badge.svg)](https://github.com/fanxing724/starbox/actions/workflows/build.yml)
